@@ -1,10 +1,39 @@
 {
   "name": "pixelnex",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A friendly, local-first desktop app for batch image compression",
   "main": "src/main.cjs",
-  "scripts": {"start": "electron .", "dist": "electron-builder"},
-  "dependencies": {"sharp": "^0.34.3"},
-  "devDependencies": {"electron": "^38.0.0", "electron-builder": "^26.0.12"},
-  "build": {"appId": "app.pixelnex.desktop", "productName": "PixelNeX", "files": ["src/**/*", "package.json"], "win": {"target": "portable"}, "mac": {"target": "dmg"}, "linux": {"target": "AppImage"}}
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder"
+  },
+  "dependencies": {
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "app.pixelnex.desktop",
+    "productName": "PixelNeX",
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "portable"
+    },
+    "mac": {
+      "target": "dmg"
+    },
+    "linux": {
+      "target": "AppImage"
+    }
+  },
+  "overrides": {
+    "tar": "^8.1.3",
+    "glob": "^15.0.0",
+    "minimatch": "^11.0.10"
+  }
 }

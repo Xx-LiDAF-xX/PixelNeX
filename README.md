@@ -43,6 +43,12 @@ Target file size is best effort: PixelNeX searches encoder quality settings but 
 
 Issues and pull requests are welcome. Please include clear reproduction steps for bug reports and describe the expected behavior for feature requests.
 
+## Security and privacy
+
+PixelNeX processes images on-device and makes no network requests. The renderer runs with Node.js integration disabled, a restricted preload API, a Content Security Policy that blocks network connections, and main-process checks on IPC senders. Image metadata is stripped by default; retaining metadata is an explicit option.
+
+Please report security issues privately to the repository owner instead of posting exploit details in a public issue.
+
 ## License
 
 PixelNeX is available under the BSD 3-Clause License. See [LICENSE](LICENSE) for details.

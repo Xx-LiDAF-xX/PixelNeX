@@ -1,27 +1,40 @@
-const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, shell, session } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const sharp = require('sharp');
 const crypto = require('node:crypto');
+const { pathToFileURL } = require('node:url');
 
 const imageExt = new Set(['.jpg','.jpeg','.png','.webp','.avif','.tif','.tiff','.gif','.bmp']);
 function createWindow() {
   const window = new BrowserWindow({ width: 1440, height: 960, minWidth: 1050, minHeight: 720, backgroundColor:'#0c1016', title:'PixelNeX', webPreferences:{ preload:path.join(__dirname,'preload.cjs'), contextIsolation:true, nodeIntegration:false, sandbox:true }});
+  window.webContents.setWindowOpenHandler(() => ({action:'deny'}));
+  window.webContents.on('will-navigate',(event,url)=>{if(url!==pathToFileURL(path.join(__dirname,'index.html')).href)event.preventDefault();});
   window.loadFile(path.join(__dirname,'index.html'));
 }
-ipcMain.handle('pick-files', async () => (await dialog.showOpenDialog({properties:['openFile','multiSelections'], filters:[{name:'Images',extensions:[...imageExt].map(x=>x.slice(1))}]})).filePaths);
-ipcMain.handle('pick-folder', async () => (await dialog.showOpenDialog({properties:['openDirectory']})).filePaths[0] || null);
-ipcMain.handle('save-folder', async () => (await dialog.showOpenDialog({properties:['openDirectory','createDirectory']})).filePaths[0] || null);
-ipcMain.handle('open-output', async (_event, folder) => { await fs.mkdir(folder,{recursive:true}); return shell.openPath(folder); });
-ipcMain.handle('expand-paths', async (_event, paths) => {
-  const files=[];
-  async function walk(item){try{const stat=await fs.stat(item);if(stat.isDirectory()){for(const name of await fs.readdir(item)) await walk(path.join(item,name));}else if(imageExt.has(path.extname(item).toLowerCase()))files.push(item);}catch{}}
+function handle(channel, callback) {
+  ipcMain.handle(channel,(event,...args)=>{
+    if(event.senderFrame?.url!==pathToFileURL(path.join(__dirname,'index.html')).href)throw new Error('Untrusted IPC sender');
+    return callback(event,...args);
+  });
+}
+handle('pick-files', async () => (await dialog.showOpenDialog({properties:['openFile','multiSelections'], filters:[{name:'Images',extensions:[...imageExt].map(x=>x.slice(1))}]})).filePaths);
+handle('pick-folder', async () => (await dialog.showOpenDialog({properties:['openDirectory']})).filePaths[0] || null);
+handle('save-folder', async () => (await dialog.showOpenDialog({properties:['openDirectory','createDirectory']})).filePaths[0] || null);
+handle('open-output', async (_event, folder) => {if(typeof folder!=='string'||folder.includes('\0'))throw new Error('Invalid output folder');await fs.mkdir(folder,{recursive:true});return shell.openPath(folder);});
+handle('expand-paths', async (_event, paths) => {
+  if(!Array.isArray(paths)||paths.length>5000||paths.some(item=>typeof item!=='string'||item.includes('\0')))throw new Error('Invalid input paths');
+  const files=[];const visited=new Set();
+  async function walk(item){try{const real=await fs.realpath(item);if(visited.has(real))return;visited.add(real);const stat=await fs.stat(real);if(stat.isDirectory()){for(const name of await fs.readdir(real)){if(files.length>=5000)break;await walk(path.join(real,name));}}else if(imageExt.has(path.extname(real).toLowerCase())&&files.length<5000)files.push(real);}catch{}}
   for(const item of paths) await walk(item); return [...new Set(files)];
 });
-ipcMain.handle('metadata', async (_event, file) => {const m=await sharp(file,{animated:false}).metadata();const hash=crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');return {width:m.width,height:m.height,format:m.format,alpha:m.hasAlpha,size:(await fs.stat(file)).size,hash};});
-ipcMain.handle('preview', async (_event, file) => `data:image/jpeg;base64,${(await sharp(file).rotate().resize({width:900,height:650,fit:'inside',withoutEnlargement:true}).jpeg({quality:82}).toBuffer()).toString('base64')}`);
-ipcMain.handle('compress', async (event, job) => {
-  const {files,settings,outputDir}=job; await fs.mkdir(outputDir,{recursive:true}); const results=[];
+handle('metadata', async (_event, file) => {if(typeof file!=='string'||file.includes('\0'))throw new Error('Invalid image path');const m=await sharp(file,{animated:false}).metadata();const hash=crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');return {width:m.width,height:m.height,format:m.format,alpha:m.hasAlpha,size:(await fs.stat(file)).size,hash};});
+handle('preview', async (_event, file) => {if(typeof file!=='string'||file.includes('\0'))throw new Error('Invalid image path');return `data:image/jpeg;base64,${(await sharp(file).rotate().resize({width:900,height:650,fit:'inside',withoutEnlargement:true}).jpeg({quality:82}).toBuffer()).toString('base64')}`;});
+handle('compress', async (event, job) => {
+  if(!job||!Array.isArray(job.files)||job.files.length>5000||job.files.some(file=>typeof file!=='string'||file.includes('\0'))||typeof job.outputDir!=='string'||job.outputDir.includes('\0'))throw new Error('Invalid compression job');
+  const settings=job.settings||{};
+  if(!['jpeg','png','webp','avif','original'].includes(settings.format)||!['inside','cover','fill','contain','outside'].includes(settings.fit)||((settings.width!==undefined&&settings.width!==null)&&(!Number.isInteger(settings.width)||settings.width<1||settings.width>20000))||((settings.height!==undefined&&settings.height!==null)&&(!Number.isInteger(settings.height)||settings.height<1||settings.height>20000))||!Number.isFinite(Number(settings.quality))||Number(settings.quality)<1||Number(settings.quality)>100||!Number.isFinite(Number(settings.targetKB))||Number(settings.targetKB)<0)throw new Error('Invalid compression settings');
+  const {files,outputDir}=job; await fs.mkdir(outputDir,{recursive:true}); const results=[];
   for(let i=0;i<files.length;i++){
     const source=files[i]; try {
       const meta=await sharp(source).metadata(); const fmt=settings.format==='original'? (['jpeg','png','webp','avif'].includes(meta.format)?meta.format:'webp'):settings.format;
@@ -34,5 +47,5 @@ ipcMain.handle('compress', async (event, job) => {
     event.sender.send('progress',{done:i+1,total:files.length,result:results.at(-1)});
   } return results;
 });
-app.whenReady().then(()=>{createWindow();app.on('activate',()=>{if(BrowserWindow.getAllWindows().length===0)createWindow();});});
+app.whenReady().then(()=>{session.defaultSession.webRequest.onHeadersReceived((details,callback)=>callback({responseHeaders:{...details.responseHeaders,'Content-Security-Policy':["default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"]}}));createWindow();app.on('activate',()=>{if(BrowserWindow.getAllWindows().length===0)createWindow();});});
 app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});
