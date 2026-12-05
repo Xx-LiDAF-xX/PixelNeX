@@ -1,54 +1,44 @@
 # PixelNeX
 
-PixelNeX is a friendly, local-first desktop app for shrinking image libraries while keeping control over format, dimensions, quality, and output. It is built for Windows first, with a portable codebase for macOS and Linux.
+PixelNeX makes it easy to shrink a batch of images and keep the settings in your hands. Add a few files or a whole folder, choose how they should look, and save the optimized copies to a folder of your choice. Your originals stay put.
 
-Your files stay on your computer. PixelNeX does not upload images or connect to WooCommerce. Original files are left in place, and optimized copies go to a separate output folder.
+## What you can do
 
-## Highlights
+- Add images with drag and drop, file picker, or a recursive folder scan.
+- Save as JPEG, PNG, WebP, or AVIF.
+- Adjust image size, quality, fit, sharpening, and metadata options.
+- Try a preset or set a target file size (the target is best effort).
+- Preview the original image and follow progress and space saved as the batch runs.
 
-- Add images by dragging them in, selecting files, or scanning folders recursively.
-- Export JPEG, PNG, WebP, or AVIF with adjustable quality and lossless options.
-- Resize by width and height, choose a fit mode, and optionally sharpen resized images.
-- Choose whether to retain image metadata and set a best-effort target file size.
-- Review image dimensions, preview the source, track job progress, and see storage savings.
-- Detect identical files in the current queue and avoid replacing existing output files.
+## Try it out
 
-## Get started
+Install [Node.js](https://nodejs.org/) 20 or newer, then run these commands from the project folder:
 
-### Requirements
-
-- Node.js 20 or newer
-- npm
-
-### Run from source
-
-```powershell
+```sh
 npm install
 npm start
 ```
 
-### Build a desktop app
+## Build the app
 
-```powershell
+```sh
 npm run dist
 ```
 
-The Windows build produces a portable executable. The build configuration also targets a macOS DMG and Linux AppImage when run on those platforms.
+On Windows, this creates a portable app. Builds for macOS and Linux are configured too; build on the platform you want to use.
 
-## Notes
+## Working on PixelNeX
 
-Target file size is best effort: PixelNeX searches encoder quality settings but cannot guarantee an exact size or a particular visual-quality threshold. Supported inputs depend on the bundled image-processing library. Animated images are processed as a still image.
+The app uses Electron for its desktop window and Sharp for image processing. The main process lives in `src/main.cjs`, the secure bridge in `src/preload.cjs`, and the interface in `src/`.
 
-## Contributing
+To make a change, install the dependencies, run `npm start`, and open a pull request when you’re ready. Bug reports with steps to reproduce and feature ideas with a little context are always welcome.
 
-Issues and pull requests are welcome. Please include clear reproduction steps for bug reports and describe the expected behavior for feature requests.
+## A couple of handy notes
 
-## Security and privacy
-
-PixelNeX processes images on-device and makes no network requests. The renderer runs with Node.js integration disabled, a restricted preload API, a Content Security Policy that blocks network connections, and main-process checks on IPC senders. Image metadata is stripped by default; retaining metadata is an explicit option.
-
-Please report security issues privately to the repository owner instead of posting exploit details in a public issue.
+- Everything runs on your computer, and image metadata is removed unless you choose to keep it.
+- Target size is a best effort; exact file size and visual quality can vary by image and format.
+- Animated images are processed as still images.
 
 ## License
 
-PixelNeX is available under the BSD 3-Clause License. See [LICENSE](LICENSE) for details.
+PixelNeX is open source under the [BSD 3-Clause License](LICENSE).
